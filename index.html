@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Detective — 複数ログ突き合わせ解析</title>
+<meta name="description" content="複数のログを時刻補正して統合タイムラインで突き合わせ、障害原因を追うブラウザ完結型ログ解析ツール。登録不要・無料・データは端末の中だけ。">
+<meta property="og:title" content="Log Detective — 複数ログ突き合わせ解析">
+<meta property="og:description" content="Web・App・DBのログを1本の時間軸に統合。IDで関連付け、前後抽出、異常検出までブラウザだけで。">
+<meta property="og:type" content="website">
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6eab04615e0d4e8c944a2d7a89e90d4f"}'></script><!-- End Cloudflare Web Analytics -->
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --border:#3a4453;
+  --text:#eef3f8; --muted:#b6c2d0; --accent:#58c4ff; --accent-text:#06283d;
+  --error:#ff7b72; --warn:#f2c14e; --info:#7ee2a8; --debug:#b6c2d0; --fatal:#ff9ecf;
+  --radius:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans JP",sans-serif;
+  font-size:15px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:var(--text)}
+button{min-height:44px;min-width:44px;padding:8px 14px;border:1px solid var(--border);
+  border-radius:8px;background:var(--panel2);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{
+  outline:3px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-text);font-weight:700;border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-text);font-weight:700}
+input[type="text"],input[type="search"],input[type="number"],input[type="datetime-local"],select,textarea{
+  min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#0a0e14;width:100%}
+input[type="checkbox"]{width:22px;height:22px;accent-color:var(--accent);flex:none}
+input[type="color"]{width:48px;height:44px;padding:2px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
+label{display:flex;align-items:center;gap:8px;min-height:44px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  padding:14px 16px;border-bottom:1px solid var(--border)}
+header h1{font-size:22px;margin:0}
+header .tag{color:var(--muted);font-size:13px;margin:2px 0 0}
+.lang{display:flex;gap:6px}
+main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;padding:14px;max-width:1600px;margin:0 auto}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:10px}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:14px;min-width:0}
+.panel h2{font-size:16px;margin:0 0 10px}
+.panel h3{font-size:14px;margin:14px 0 6px}
+.hint{color:var(--muted);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>*{min-width:0}
+.grow{flex:1 1 160px}
+#drop{border:2px dashed var(--border);border-radius:var(--radius);padding:18px;text-align:center;color:var(--muted)}
+#drop.over{border-color:var(--accent);color:var(--text)}
+.src{border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px;background:var(--panel2)}
+.src .head{display:flex;gap:8px;align-items:center}
+.src .head input[type="text"]{flex:1}
+.src .meta{color:var(--muted);font-size:12.5px;margin:6px 0;overflow-wrap:anywhere}
+.src .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.src .grid label{flex-direction:column;align-items:stretch;gap:2px;font-size:12.5px;color:var(--muted)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #fff3}
+.lv{display:flex;flex-wrap:wrap;gap:4px 14px}
+.lv label{font-weight:600}
+.lv-ERROR{color:var(--error)} .lv-FATAL{color:var(--fatal)} .lv-WARN{color:var(--warn)}
+.lv-INFO{color:var(--info)} .lv-DEBUG{color:var(--debug)} .lv-TRACE{color:var(--debug)} .lv-UNKNOWN{color:var(--muted)}
+#stats{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:13.5px}
+#stats b{color:var(--text);font-size:16px}
+#timeline{width:100%;height:110px;display:block;background:#0a0e14;border:1px solid var(--border);border-radius:8px;touch-action:pan-y}
+#listWrap{position:relative;height:520px;overflow-y:auto;overflow-x:hidden;border:1px solid var(--border);
+  border-radius:8px;background:#0a0e14}
+@media (max-width:860px){#listWrap{height:420px}}
+#spacer{position:relative;width:100%}
+.logrow{position:absolute;left:0;right:0;height:64px;display:flex;gap:10px;align-items:flex-start;
+  padding:8px 10px;border-bottom:1px solid #232b38;cursor:pointer;background:#0a0e14;text-align:left;width:100%}
+.logrow:hover{background:#131a26}
+.logrow.selected{background:#17324a}
+.logrow .bar{width:6px;align-self:stretch;border-radius:3px;flex:none}
+.logrow .time{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--muted);flex:none;width:118px;padding-top:2px}
+.logrow .srcname{flex:none;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:13px;padding-top:2px}
+.logrow .lvl{flex:none;width:58px;font-weight:700;font-size:12.5px;padding-top:2px}
+.logrow .msg{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow-wrap:anywhere;font-size:13.5px}
+@media (max-width:560px){.logrow .srcname{display:none}.logrow .time{width:86px}}
+#detail{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a0e14;border:1px solid var(--border);
+  border-radius:8px;padding:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;max-height:300px;overflow:auto}
+.chip{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;margin:0 6px 6px 0;
+  border:1px solid var(--accent);border-radius:999px;background:transparent;color:var(--accent);cursor:pointer;overflow-wrap:anywhere}
+.anomaly{border-left:4px solid var(--error);padding:8px 10px;margin-bottom:8px;background:var(--panel2);border-radius:0 8px 8px 0}
+.anomaly button{margin-top:6px}
+details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+code{background:#0a0e14;padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🕵️ Log Detective</h1>
+    <p class="tag" data-i18n="tag"></p>
+  </div>
+  <div class="lang" role="group" aria-label="Language">
+    <button id="langJa" type="button">日本語</button>
+    <button id="langEn" type="button">English</button>
+  </div>
+</header>
+
+<main>
+  <div>
+    <section class="panel" aria-labelledby="hLoad">
+      <h2 id="hLoad" data-i18n="load"></h2>
+      <div id="drop">
+        <p data-i18n="drop"></p>
+        <button id="pickBtn" class="primary" type="button" data-i18n="pick"></button>
+        <input id="fileInput" class="sr" type="file" multiple
+          accept=".log,.txt,.json,.jsonl,.ndjson,.csv,text/plain,application/json,text/csv">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="sampleBtn" type="button" data-i18n="sample"></button>
+        <button id="clearBtn" type="button" data-i18n="clearAll"></button>
+      </div>
+      <details>
+        <summary data-i18n="pasteTitle"></summary>
+        <label class="sr" for="pasteName" data-i18n="pasteName"></label>
+        <input id="pasteName" type="text" placeholder="pasted-log">
+        <label class="sr" for="pasteText" data-i18n="pasteText"></label>
+        <textarea id="pasteText" rows="5" style="margin-top:8px"></textarea>
+        <button id="pasteBtn" type="button" style="margin-top:8px" data-i18n="pasteAdd"></button>
+      </details>
+      <p class="hint" data-i18n="privacy"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="hSources">
+      <h2 id="hSources" data-i18n="sources"></h2>
+      <div id="sourceList"><p class="hint" data-i18n="noSources"></p></div>
+    </section>
+
+    <section class="panel" aria-labelledby="hMap">
+      <h2 id="hMap" data-i18n="mapping"></h2>
+      <p class="hint" data-i18n="mappingHint"></p>
+      <label for="ruleName" data-i18n="ruleName"></label>
+      <input id="ruleName" type="text" placeholder="my-format">
+      <label for="reTs" data-i18n="reTs"></label>
+      <input id="reTs" type="text" placeholder="^(\d{4}-\d{2}-\d{2} [\d:.]+)">
+      <label for="reLv" data-i18n="reLv"></label>
+      <input id="reLv" type="text" placeholder="\[(ERROR|WARN|INFO|DEBUG)\]">
+      <label for="reId" data-i18n="reId"></label>
+      <input id="reId" type="text" placeholder="\[(REQ-[\w-]+)\]">
+      <label for="reMsg" data-i18n="reMsg"></label>
+      <input id="reMsg" type="text" placeholder="\]\s*(.*)$">
+      <label for="ruleTarget" data-i18n="ruleTarget"></label>
+      <select id="ruleTarget"></select>
+      <div class="row" style="margin-top:8px">
+        <button id="applyRuleBtn" class="primary" type="button" data-i18n="applyRule"></button>
+        <button id="saveRuleBtn" type="button" data-i18n="saveRule"></button>
+      </div>
+      <h3 data-i18n="savedRules"></h3>
+      <div id="savedRules"><p class="hint" data-i18n="noRules"></p></div>
+      <p id="ruleMsg" class="hint" role="status"></p>
+    </section>
+  </div>
+
+  <div>
+    <section class="panel" aria-labelledby="hSearch">
+      <h2 id="hSearch" data-i18n="search"></h2>
+      <div class="row">
+        <div class="grow">
+          <label class="sr" for="query" data-i18n="query"></label>
+          <input id="query" type="search">
+        </div>
+        <label><input id="regexMode" type="checkbox"><span data-i18n="regex"></span></label>
+      </div>
+      <p class="hint" data-i18n="queryHint"></p>
+      <div class="lv" id="levelFilters" role="group" aria-label="Level"></div>
+      <div class="row">
+        <div class="grow"><label for="fromTime" data-i18n="from"></label>
+          <input id="fromTime" type="datetime-local" step="1"></div>
+        <div class="grow"><label for="toTime" data-i18n="to"></label>
+          <input id="toTime" type="datetime-local" step="1"></div>
+        <div class="grow"><label for="idFilter" data-i18n="idFilter"></label>
+          <input id="idFilter" type="text" placeholder="REQ-12345"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="resetFilterBtn" type="button" data-i18n="resetFilter"></button>
+        <span id="contextBadge" class="hint" role="status"></span>
+      </div>
+      <div id="stats" style="margin-top:10px" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="hTimeline">
+      <h2 id="hTimeline" data-i18n="timeline"></h2>
+      <canvas id="timeline" aria-label="Timeline"></canvas>
+      <p class="hint" data-i18n="timelineHint"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="hLogs">
+      <h2 id="hLogs" data-i18n="logs"></h2>
+      <div id="listWrap" tabindex="0" aria-label="Logs">
+        <div id="spacer"></div>
+      </div>
+      <p id="emptyMsg" class="hint" data-i18n="empty"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="hDetail">
+      <h2 id="hDetail" data-i18n="detail"></h2>
+      <div id="idChips"></div>
+      <div class="row" style="margin-bottom:10px">
+        <button id="ctx30" type="button" disabled data-i18n="ctx30"></button>
+        <button id="ctx5m" type="button" disabled data-i18n="ctx5m"></button>
+        <button id="sameIdBtn" type="button" disabled data-i18n="sameId"></button>
+      </div>
+      <div id="detail" data-i18n="noSelection"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="hAnomaly">
+      <h2 id="hAnomaly" data-i18n="anomaly"></h2>
+      <div id="anomalyList"><p class="hint" data-i18n="noAnomaly"></p></div>
+    </section>
+
+    <section class="panel" aria-labelledby="hExport">
+      <h2 id="hExport" data-i18n="export"></h2>
+      <div class="row">
+        <button id="expCsv" type="button">CSV</button>
+        <button id="expJson" type="button">JSON</button>
+        <button id="expTxt" type="button">TXT</button>
+      </div>
+      <p class="hint" data-i18n="exportHint"></p>
+    </section>
+  </div>
+</main>
+<footer data-i18n="footer"></footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const I18N={
+ja:{tag:"複数ログを1本の時間軸に統合して、障害の原因を追う。ブラウザだけ・登録不要・無料。",
+load:"ログを読み込む",drop:"ここにファイルをドロップ（複数可）",pick:"ファイルを選ぶ",
+sample:"サンプル障害シナリオを読み込む",clearAll:"全部消す",
+pasteTitle:"テキストを貼り付けて追加",pasteName:"ソース名",pasteText:"ログ本文",pasteAdd:"貼り付けを追加",
+privacy:"対応: .log / .txt / .json / .jsonl / .ndjson / .csv。データは端末の外に出ません。",
+sources:"ログソース",noSources:"まだソースがありません。ファイルを読み込むか、サンプルをどうぞ。",
+mapping:"手動マッピング（独自形式用）",
+mappingHint:"各欄に正規表現を書き、キャプチャグループ1がそのフィールドになります。空欄は自動解析のまま。",
+ruleName:"ルール名",reTs:"時刻の正規表現",reLv:"レベルの正規表現",reId:"IDの正規表現（任意）",reMsg:"メッセージの正規表現",
+ruleTarget:"適用先ソース",applyRule:"適用して再解析",saveRule:"ルールを保存",
+savedRules:"保存済みルール",noRules:"保存済みルールはありません。",
+search:"横断検索",query:"キーワード",regex:"正規表現",
+queryHint:"空白=AND、OR=いずれか、先頭に - または NOT で除外。例: timeout -healthcheck ／ error OR fatal",
+from:"開始時刻",to:"終了時刻",idFilter:"IDで絞り込み",resetFilter:"絞り込みをリセット",
+timeline:"統合タイムライン",timelineHint:"ソース色の積み上げ＝ログ量、赤い点＝ERROR/FATAL。ドラッグで時間範囲を選択、ダブルクリックで解除。",
+logs:"統合ログ（時刻順）",empty:"表示できるログがありません。",
+detail:"選択ログの詳細",ctx30:"前後±30秒",ctx5m:"前後±5分",sameId:"同じIDのログだけ表示",
+noSelection:"ログをクリックすると詳細と関連付け操作がここに出ます。",
+anomaly:"異常検出（ルールベース）",noAnomaly:"異常は検出されていません。",
+export:"エクスポート",exportHint:"現在の絞り込み結果をダウンロードします。",
+footer:"Log Detective — データ処理はすべてブラウザ内。秘密情報をURLに入れることはありません。",
+visible:"表示",tz:"タイムゾーン",correctionSec:"時刻補正（秒）",correctionMs:"時刻補正（ミリ秒）",
+remove:"削除",records:"件",noTime:"時刻なし",period:"期間",
+allSources:"全ソース",ruleApplied:"ルールを適用しました",ruleSaved:"ルールを保存しました",
+ruleError:"正規表現エラー: ",useRule:"使う",deleteRule:"削除",
+statTotal:"総件数",statShown:"表示中",statErrors:"ERROR",statSources:"ソース",
+spike:"ERROR急増",spikeDesc:(n,t)=>`${t} の1分間にERRORが${n}件`,
+repeat:"同一エラーの連続",repeatDesc:(n,m)=>`同じエラーが${n}回連続: ${m}`,
+jump:"この範囲を表示",context:"文脈表示中",idGroup:"IDグループ表示中",
+queryPlaceholder:"キーワード / ID / メッセージの一部"},
+en:{tag:"Merge multiple logs onto one timeline and trace the incident. Browser-only, no sign-up, free.",
+load:"Load logs",drop:"Drop files here (multiple OK)",pick:"Choose files",
+sample:"Load sample incident scenario",clearAll:"Clear all",
+pasteTitle:"Paste text as a source",pasteName:"Source name",pasteText:"Log text",pasteAdd:"Add pasted log",
+privacy:"Supports .log / .txt / .json / .jsonl / .ndjson / .csv. Data never leaves your device.",
+sources:"Log sources",noSources:"No sources yet. Load files or try the sample.",
+mapping:"Manual mapping (custom formats)",
+mappingHint:"Write a regex per field; capture group 1 becomes that field. Empty fields keep auto-parsing.",
+ruleName:"Rule name",reTs:"Timestamp regex",reLv:"Level regex",reId:"ID regex (optional)",reMsg:"Message regex",
+ruleTarget:"Target source",applyRule:"Apply & re-parse",saveRule:"Save rule",
+savedRules:"Saved rules",noRules:"No saved rules.",
+search:"Cross-source search",query:"Keyword",regex:"Regex",
+queryHint:"Space = AND, OR = either, prefix - or NOT to exclude. e.g. timeout -healthcheck / error OR fatal",
+from:"From",to:"To",idFilter:"Filter by ID",resetFilter:"Reset filters",
+timeline:"Unified timeline",timelineHint:"Stacked source colors = volume, red dots = ERROR/FATAL. Drag to select a range, double-click to clear.",
+logs:"Unified logs (by time)",empty:"No logs to show.",
+detail:"Selected log",ctx30:"±30 seconds",ctx5m:"±5 minutes",sameId:"Show same-ID logs only",
+noSelection:"Click a log to see details and correlation actions here.",
+anomaly:"Anomaly detection (rule-based)",noAnomaly:"No anomalies detected.",
+export:"Export",exportHint:"Downloads the current filtered result.",
+footer:"Log Detective — all processing happens in your browser. Secrets never go into the URL.",
+visible:"Show",tz:"Timezone",correctionSec:"Time correction (sec)",correctionMs:"Time correction (ms)",
+remove:"Remove",records:"records",noTime:"no timestamp",period:"Period",
+allSources:"All sources",ruleApplied:"Rule applied",ruleSaved:"Rule saved",
+ruleError:"Regex error: ",useRule:"Use",deleteRule:"Delete",
+statTotal:"Total",statShown:"Shown",statErrors:"ERROR",statSources:"Sources",
+spike:"ERROR spike",spikeDesc:(n,t)=>`${n} ERRORs in the minute starting ${t}`,
+repeat:"Repeated identical error",repeatDesc:(n,m)=>`Same error ${n} times in a row: ${m}`,
+jump:"Show this range",context:"Context view",idGroup:"ID group view",
+queryPlaceholder:"Keyword / ID / part of a message"}};
+let lang=localStorage.getItem("logdetective-lang")||
+  ((navigator.language||"ja").startsWith("ja")?"ja":"en");
+const t=k=>I18N[lang][k]||k;
+
+const COLORS=["#58c4ff","#7ee2a8","#f2c14e","#ff9ecf","#b49aff","#ff9f68","#6ee7e0","#e8e38a"];
+const LEVELS=["FATAL","ERROR","WARN","INFO","DEBUG","TRACE","UNKNOWN"];
+let sources=[];          // {id,name,color,visible,tzOffsetMin,corrMs,rawText,fileName,records:[],rule}
+let filtered=[];         // records after filters, time-sorted
+let selected=null;       // record
+let nextId=1;
+const levelOn={FATAL:true,ERROR:true,WARN:true,INFO:true,DEBUG:true,TRACE:true,UNKNOWN:true};
+
+/* ---------- timestamp parsing ---------- */
+const MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function parseTimestamp(str,tzOffsetMin){
+  if(str==null) return null;
+  if(typeof str==="number"){
+    if(str>1e12) return str;                 // epoch ms
+    if(str>1e9) return str*1000;             // epoch sec
+    return null;
+  }
+  const s=String(str).trim();
+  let m=s.match(/^(\d{13}|\d{10})(?:\D|$)/);
+  if(m && /^\d+$/.test(s)) return s.length===13?+s:+s*1000;
+  // ISO 8601 with zone
+  m=s.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:[.,](\d{1,6}))?\s*(Z|[+-]\d{2}:?\d{2})?/);
+  if(m){
+    const ms=m[7]?Math.round(parseFloat("0."+m[7])*1000):0;
+    if(m[8]){
+      const iso=`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${String(ms).padStart(3,"0")}`+
+        (m[8]==="Z"?"Z":m[8].replace(/([+-]\d{2})(\d{2})$/,"$1:$2"));
+      const v=Date.parse(iso); if(!isNaN(v)) return v;
+    }
+    return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6],ms)-tzOffsetMin*60000;
+  }
+  // YYYY/MM/DD HH:mm:ss(.SSS)
+  m=s.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})[ ](\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?/);
+  if(m) return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6],m[7]?+m[7].padEnd(3,"0"):0)-tzOffsetMin*60000;
+  // DD/Mon/YYYY:HH:mm:ss (Apache)
+  m=s.match(/(\d{1,2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})/);
+  if(m&&MONTHS[m[2].toLowerCase()]!=null)
+    return Date.UTC(+m[3],MONTHS[m[2].toLowerCase()],+m[1],+m[4],+m[5],+m[6])-tzOffsetMin*60000;
+  // YYYY-MM-DD only / HH:mm:ss.SSS only (today, source tz)
+  m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(m) return Date.UTC(+m[1],+m[2]-1,+m[3])-tzOffsetMin*60000;
+  m=s.match(/^(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?$/);
+  if(m){const n=new Date();
+    return Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),+m[1],+m[2],+m[3],
+      m[4]?+m[4].padEnd(3,"0"):0)-tzOffsetMin*60000;}
+  const v=Date.parse(s);
+  return isNaN(v)?null:v;
+}
+const TS_RE=/(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,6})?(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?|\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?|\d{1,2}\/[A-Za-z]{3}\/\d{4}:\d{2}:\d{2}:\d{2}|\b1[5-9]\d{11}\b|\b1[5-9]\d{8}\b)/;
+const LV_RE=/\b(FATAL|ERROR|ERR|WARN|WARNING|INFO|DEBUG|TRACE)\b/i;
+function normLevel(s){
+  if(!s) return "UNKNOWN";
+  const u=String(s).toUpperCase();
+  if(u==="ERR") return "ERROR";
+  if(u==="WARNING") return "WARN";
+  return LEVELS.includes(u)?u:"UNKNOWN";
+}
+const ID_PATTERNS=[
+  ["requestId",/\b(?:request[_-]?id|req[_-]?id)\s*[:=]\s*"?([\w.\-]+)/i],
+  ["traceId",/\b(?:trace[_-]?id)\s*[:=]\s*"?([\w.\-]+)/i],
+  ["sessionId",/\b(?:session[_-]?id|sid)\s*[:=]\s*"?([\w.\-]+)/i],
+  ["transactionId",/\b(?:transaction[_-]?id|tx[_-]?id)\s*[:=]\s*"?([\w.\-]+)/i],
+  ["userId",/\b(?:user[_-]?id|uid)\s*[:=]\s*"?([\w.\-]+)/i],
+  ["ip",/\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/],
+  ["uuid",/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i],
+  ["bracketId",/\[(REQ-[\w\-]+|TX-[\w\-]+)\]/]
+];
+function extractIds(text,obj){
+  const ids={};
+  if(obj&&typeof obj==="object"){
+    for(const k of Object.keys(obj)){
+      const lk=k.toLowerCase().replace(/[^a-z]/g,"");
+      if(["requestid","reqid","traceid","sessionid","sid","transactionid","txid","userid","uid","ip","spanid"].includes(lk)
+         && (typeof obj[k]==="string"||typeof obj[k]==="number")) ids[k]=String(obj[k]);
+    }
+  }
+  for(const [name,re] of ID_PATTERNS){
+    if(ids[name]) continue;
+    const m=text.match(re); if(m) ids[name]=m[1];
+  }
+  return ids;
+}
+
+/* ---------- record parsing ---------- */
+function compileRule(rule){
+  if(!rule) return null;
+  const c={};
+  for(const k of ["ts","lv","id","msg"]){
+    if(rule[k]) c[k]=new RegExp(rule[k]);
+  }
+  return Object.keys(c).length?c:null;
+}
+function parseLine(line,src,compiled){
+  let ts=null,level="UNKNOWN",message=line,ids={};
+  if(compiled){
+    const g=(re)=>{if(!re)return null;const m=line.match(re);return m?(m[1]??m[0]):null;};
+    const tsStr=g(compiled.ts); if(tsStr) ts=parseTimestamp(tsStr,src.tzOffsetMin);
+    const lvStr=g(compiled.lv); if(lvStr) level=normLevel(lvStr);
+    const msgStr=g(compiled.msg); if(msgStr) message=msgStr;
+    const idStr=g(compiled.id); if(idStr) ids.custom=idStr;
+  }
+  if(ts==null){const m=line.match(TS_RE); if(m) ts=parseTimestamp(m[1],src.tzOffsetMin);}
+  if(level==="UNKNOWN"){const m=line.match(LV_RE); if(m) level=normLevel(m[1]);}
+  if(!(compiled&&compiled.msg)){
+    // strip timestamp / level prefix so the list shows the message itself
+    let cleaned=line.replace(TS_RE,"").replace(/^\s*[\[\(\|]?\s*(FATAL|ERROR|ERR|WARN|WARNING|INFO|DEBUG|TRACE)\s*[\]\)\|]?\s*[:\-]?\s*/i,"").trim();
+    if(cleaned) message=cleaned;
+  }
+  Object.assign(ids,extractIds(line));
+  return {ts,level,message,raw:line,ids,sourceId:src.id};
+}
+function splitCsvLine(line){
+  const out=[];let cur="",q=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(q){ if(c==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+    else if(c==='"') q=true;
+    else if(c===","){out.push(cur);cur="";}
+    else cur+=c;
+  }
+  out.push(cur); return out;
+}
+function parseSource(src){
+  const text=src.rawText.replace(/\r\n?/g,"\n");
+  const compiled=compileRule(src.rule);
+  const records=[];
+  const trimmed=text.trim();
+  const push=(r)=>{ if(r.ts!=null) r.ts+=src.corrMs; records.push(r); };
+  // JSON array
+  if(trimmed.startsWith("[")){
+    try{
+      const arr=JSON.parse(trimmed);
+      if(Array.isArray(arr)){
+        for(const obj of arr) push(recordFromObject(obj,src,compiled));
+        src.records=records; return;
+      }
+    }catch(e){/* fall through to lines */}
+  }
+  const lines=text.split("\n");
+  const isCsv=/\.csv$/i.test(src.fileName)||
+    (lines[0]&&lines[0].includes(",")&&/time|date|level|message|msg/i.test(lines[0]));
+  if(isCsv&&lines.length>1){
+    const head=splitCsvLine(lines[0]).map(h=>h.trim().toLowerCase());
+    const col=(names)=>head.findIndex(h=>names.includes(h));
+    const ci={ts:col(["timestamp","time","date","datetime","@timestamp","ts"]),
+      lv:col(["level","severity","lvl"]),msg:col(["message","msg","text","event"]),
+      id:col(["requestid","request_id","traceid","trace_id","sessionid","id"])};
+    if(ci.ts>=0||ci.msg>=0){
+      for(let i=1;i<lines.length;i++){
+        if(!lines[i].trim()) continue;
+        const cells=splitCsvLine(lines[i]);
+        const r={ts:ci.ts>=0?parseTimestamp(cells[ci.ts],src.tzOffsetMin):null,
+          level:ci.lv>=0?normLevel(cells[ci.lv]):"UNKNOWN",
+          message:ci.msg>=0?cells[ci.msg]:lines[i],raw:lines[i],
+          ids:extractIds(lines[i]),sourceId:src.id};
+        if(ci.id>=0&&cells[ci.id]) r.ids.custom=cells[ci.id];
+        if(r.level==="UNKNOWN"){const m=lines[i].match(LV_RE);if(m)r.level=normLevel(m[1]);}
+        push(r);
+      }
+      src.records=records; return;
+    }
+  }
+  for(const line of lines){
+    if(!line.trim()) continue;
+    const lt=line.trim();
+    if(lt.startsWith("{")&&lt.endsWith("}")){
+      try{ push(recordFromObject(JSON.parse(lt),src,compiled,line)); continue; }
+      catch(e){/* plain line */}
+    }
+    const r=parseLine(line,src,compiled);
+    // continuation lines (stack traces etc.) attach to previous record
+    if(r.ts==null&&records.length&&(/^\s/.test(line)||/^(at\s|Caused by:|\.{3})/.test(lt))){
+      const prev=records[records.length-1];
+      prev.raw+="\n"+line; prev.message+="\n"+line; continue;
+    }
+    push(r);
+  }
+  src.records=records;
+}
+function recordFromObject(obj,src,compiled,rawLine){
+  const raw=rawLine||JSON.stringify(obj);
+  if(!obj||typeof obj!=="object") return parseLine(raw,src,compiled);
+  const pick=(names)=>{for(const n of names){if(obj[n]!=null)return obj[n];}return null;};
+  let tsRaw=pick(["timestamp","time","date","datetime","@timestamp","ts","epoch","created_at"]);
+  let ts=tsRaw!=null?parseTimestamp(tsRaw,src.tzOffsetMin):null;
+  if(ts==null){const m=raw.match(TS_RE);if(m)ts=parseTimestamp(m[1],src.tzOffsetMin);}
+  let level=normLevel(pick(["level","severity","lvl","log_level","levelname"]));
+  if(level==="UNKNOWN"){const m=raw.match(LV_RE);if(m)level=normLevel(m[1]);}
+  let message=pick(["message","msg","text","event","error"]);
+  message=message!=null?String(message):raw;
+  return {ts,level,message,raw,ids:extractIds(raw,obj),sourceId:src.id};
+}
+function addSource(name,fileName,rawText){
+  const src={id:nextId++,name,fileName:fileName||name,rawText,
+    color:COLORS[sources.length%COLORS.length],visible:true,
+    tzOffsetMin:-new Date().getTimezoneOffset(),corrMs:0,records:[],rule:null};
+  parseSource(src);
+  sources.push(src);
+  return src;
+}
+const srcById=id=>sources.find(s=>s.id===id);
+</script>
+<script>
+/* ---------- sample scenario ---------- */
+function pad(n,l){return String(n).padStart(l||2,"0");}
+function fmtJst(ms){const d=new Date(ms+9*3600e3);
+  return `${d.getUTCFullYear()}/${pad(d.getUTCMonth()+1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}.${pad(d.getUTCMilliseconds(),3)}`;}
+function loadSample(){
+  const base=Date.UTC(2026,11,15,1,29,0); // 10:29 JST
+  const web=[],app=[],db=[];
+  let req=8800;
+  for(let s=0;s<360;s+=15){
+    const ts=base+s*1000; req++;
+    web.push(`${fmtJst(ts)} [INFO] [REQ-${req}] GET /api/orders 200 ${40+((s*7)%60)}ms ip=203.0.113.${10+(s%40)}`);
+    app.push(`${new Date(ts+120).toISOString()} INFO  requestId=REQ-${req} order list served userId=u-${100+(s%9)}`);
+    if(s%60===0) db.push(`${fmtJst(ts-45000)} [DEBUG] pool stats active=${3+(s/60)} idle=7`);
+  }
+  const inc=base+180e3; // 10:32 JST incident
+  web.push(`${fmtJst(inc)} [INFO] [REQ-8841] POST /api/checkout ip=203.0.113.55`);
+  app.push(`${new Date(inc+300).toISOString()} INFO  requestId=REQ-8841 checkout started userId=u-42 sessionId=sess-991`);
+  app.push(`${new Date(inc+900).toISOString()} WARN  requestId=REQ-8841 inventory lock wait 600ms`);
+  db.push(`${fmtJst(inc+1400-45000)} [WARN] slow query 1820ms table=inventory lock wait`);
+  for(let i=0;i<6;i++){
+    const ts=inc+3000+i*4000;
+    db.push(`${fmtJst(ts-45000)} [ERROR] connection pool exhausted active=10/10 waiters=${4+i*3}`);
+    app.push(`${new Date(ts+500).toISOString()} ERROR requestId=REQ-${8842+i} DB connection timeout after 3000ms`);
+    web.push(`${fmtJst(ts+900)} [ERROR] [REQ-${8842+i}] POST /api/checkout 503 upstream timeout`);
+  }
+  app.push(`${new Date(inc+32000).toISOString()} ERROR requestId=REQ-8841 checkout failed: DB connection timeout`);
+  web.push(`${fmtJst(inc+32500)} [ERROR] [REQ-8841] POST /api/checkout 503 upstream timeout`);
+  db.push(`${fmtJst(inc+60000-45000)} [INFO] pool recovered active=4 idle=6`);
+  app.push(`${new Date(inc+61500).toISOString()} INFO  requestId=REQ-8850 checkout succeeded userId=u-42`);
+  web.push(`${fmtJst(inc+62000)} [INFO] [REQ-8850] POST /api/checkout 200 210ms`);
+  const w=addSource("Web","web.log",web.join("\n")); w.tzOffsetMin=540; parseSource(w);
+  const a=addSource("App","app.log",app.join("\n")); a.tzOffsetMin=0; parseSource(a);
+  const d=addSource("DB (clock -45s)","db.log",db.join("\n"));
+  d.tzOffsetMin=540; d.corrMs=45000; parseSource(d);
+  refreshAll();
+}
+
+/* ---------- formatting ---------- */
+function fmtTime(ms){
+  if(ms==null) return "--:--:--";
+  const d=new Date(ms);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(),3)}`;
+}
+function fmtDateTime(ms){
+  if(ms==null) return t("noTime");
+  const d=new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${fmtTime(ms)}`;
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function toLocalInput(ms){const d=new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
+
+/* ---------- sources UI ---------- */
+const TZ_OPTIONS=[[-720,"UTC-12"],[-480,"UTC-8 (PST)"],[-300,"UTC-5 (EST)"],[0,"UTC"],
+  [60,"UTC+1 (CET)"],[330,"UTC+5:30 (IST)"],[480,"UTC+8 (CST)"],[540,"UTC+9 (JST)"],[600,"UTC+10 (AEST)"]];
+function renderSources(){
+  const box=$("sourceList");
+  if(!sources.length){box.innerHTML=`<p class="hint">${esc(t("noSources"))}</p>`;}
+  else box.innerHTML=sources.map(src=>{
+    const lv={};let mn=null,mx=null,noTs=0;
+    for(const r of src.records){lv[r.level]=(lv[r.level]||0)+1;
+      if(r.ts==null)noTs++;else{mn=mn==null?r.ts:Math.min(mn,r.ts);mx=mx==null?r.ts:Math.max(mx,r.ts);}}
+    const lvStr=LEVELS.filter(l=>lv[l]).map(l=>`<span class="lv-${l}">${l} ${lv[l]}</span>`).join(" · ");
+    return `<div class="src" data-id="${src.id}">
+      <div class="head">
+        <span class="dot" style="background:${src.color}"></span>
+        <input type="text" class="src-name" value="${esc(src.name)}" aria-label="name">
+        <input type="color" class="src-color" value="${src.color}" aria-label="color">
+      </div>
+      <div class="meta">${esc(src.fileName)} · ${src.records.length} ${t("records")}`+
+        (noTs?` · ${t("noTime")} ${noTs}`:"")+
+        (mn!=null?`<br>${t("period")}: ${fmtDateTime(mn)} 〜 ${fmtDateTime(mx)}`:"")+
+        `<br>${lvStr}</div>
+      <div class="grid">
+        <label>${t("tz")}<select class="src-tz">${TZ_OPTIONS.map(([v,n])=>
+          `<option value="${v}"${v===src.tzOffsetMin?" selected":""}>${n}</option>`).join("")}</select></label>
+        <label>${t("correctionSec")}<input type="number" class="src-corr-sec" step="1" value="${src.corrMs/1000}"></label>
+        <label>${t("correctionMs")}<input type="number" class="src-corr-ms" step="1" value="${src.corrMs%1000}"></label>
+        <label style="flex-direction:row;align-items:center"><input type="checkbox" class="src-visible"${src.visible?" checked":""}> ${t("visible")}</label>
+      </div>
+      <button type="button" class="src-remove" style="margin-top:8px">${t("remove")}</button>
+    </div>`;}).join("");
+  box.querySelectorAll(".src").forEach(el=>{
+    const src=srcById(+el.dataset.id);
+    el.querySelector(".src-name").addEventListener("change",e=>{src.name=e.target.value||src.name;refreshAll(false);});
+    el.querySelector(".src-color").addEventListener("input",e=>{src.color=e.target.value;applyFilters();});
+    el.querySelector(".src-visible").addEventListener("change",e=>{src.visible=e.target.checked;applyFilters();});
+    el.querySelector(".src-tz").addEventListener("change",e=>{src.tzOffsetMin=+e.target.value;parseSource(src);refreshAll();});
+    const corr=()=>{src.corrMs=(+el.querySelector(".src-corr-sec").value||0)*1000+
+      (+el.querySelector(".src-corr-ms").value||0);parseSource(src);refreshAll();};
+    el.querySelector(".src-corr-sec").addEventListener("change",corr);
+    el.querySelector(".src-corr-ms").addEventListener("change",corr);
+    el.querySelector(".src-remove").addEventListener("click",()=>{
+      sources=sources.filter(s=>s!==src);if(selected&&selected.sourceId===src.id)selectRecord(null);refreshAll();});
+  });
+  $("ruleTarget").innerHTML=`<option value="">${esc(t("allSources"))}</option>`+
+    sources.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
+}
+
+/* ---------- filtering ---------- */
+function queryMatcher(q,regexMode){
+  q=q.trim(); if(!q) return ()=>true;
+  if(regexMode){
+    const re=new RegExp(q,"i");
+    return text=>re.test(text);
+  }
+  const orGroups=q.split(/\s+OR\s+/i).map(g=>g.trim()).filter(Boolean);
+  const groups=orGroups.map(g=>{
+    const pos=[],neg=[];
+    for(const tok of g.split(/\s+/)){
+      if(!tok||tok==="AND") continue;
+      if(tok.startsWith("-")&&tok.length>1) neg.push(tok.slice(1).toLowerCase());
+      else if(tok.toUpperCase()==="NOT") continue;
+      else pos.push(tok.toLowerCase());
+    }
+    // handle "NOT term"
+    const toks=g.split(/\s+/);
+    for(let i=0;i<toks.length-1;i++)
+      if(toks[i].toUpperCase()==="NOT"){const term=toks[i+1].toLowerCase();
+        const idx=pos.indexOf(term); if(idx>=0)pos.splice(idx,1); neg.push(term);}
+    return {pos,neg};
+  });
+  return text=>{
+    const s=text.toLowerCase();
+    return groups.some(({pos,neg})=>pos.every(p=>s.includes(p))&&neg.every(n=>!s.includes(n)));
+  };
+}
+function allRecords(){
+  const out=[];
+  for(const src of sources) if(src.visible) out.push(...src.records);
+  out.sort((a,b)=>(a.ts==null?Infinity:a.ts)-(b.ts==null?Infinity:b.ts));
+  return out;
+}
+function applyFilters(){
+  let match;
+  try{match=queryMatcher($("query").value,$("regexMode").checked);}
+  catch(e){match=()=>false;}
+  const from=$("fromTime").value?new Date($("fromTime").value).getTime():null;
+  const to=$("toTime").value?new Date($("toTime").value).getTime():null;
+  const idf=$("idFilter").value.trim().toLowerCase();
+  filtered=allRecords().filter(r=>{
+    if(!levelOn[r.level]) return false;
+    if(from!=null&&(r.ts==null||r.ts<from)) return false;
+    if(to!=null&&(r.ts==null||r.ts>to)) return false;
+    if(idf&&!Object.values(r.ids).some(v=>v.toLowerCase().includes(idf))&&
+       !r.raw.toLowerCase().includes(idf)) return false;
+    return match(r.raw+" "+Object.values(r.ids).join(" "));
+  });
+  renderStats(); renderList(true); drawTimeline(); renderAnomalies();
+}
+function renderStats(){
+  const total=sources.reduce((n,s)=>n+s.records.length,0);
+  const errs=filtered.filter(r=>r.level==="ERROR"||r.level==="FATAL").length;
+  $("stats").innerHTML=
+    `<span>${t("statSources")} <b>${sources.length}</b></span>`+
+    `<span>${t("statTotal")} <b>${total}</b></span>`+
+    `<span>${t("statShown")} <b>${filtered.length}</b></span>`+
+    `<span>${t("statErrors")} <b>${errs}</b></span>`;
+  $("emptyMsg").style.display=filtered.length?"none":"block";
+}
+
+/* ---------- virtual list ---------- */
+const ROW_H=64;
+function renderList(reset){
+  const wrap=$("listWrap"),spacer=$("spacer");
+  spacer.style.height=(filtered.length*ROW_H)+"px";
+  if(reset) wrap.scrollTop=0;
+  renderRows();
+}
+function renderRows(){
+  const wrap=$("listWrap"),spacer=$("spacer");
+  const start=Math.max(0,Math.floor(wrap.scrollTop/ROW_H)-5);
+  const end=Math.min(filtered.length,start+Math.ceil(wrap.clientHeight/ROW_H)+12);
+  let html="";
+  for(let i=start;i<end;i++){
+    const r=filtered[i],src=srcById(r.sourceId);
+    html+=`<button type="button" class="logrow${r===selected?" selected":""}" data-i="${i}"
+      style="top:${i*ROW_H}px" aria-label="${esc(fmtDateTime(r.ts))} ${esc(src?src.name:"")} ${r.level}">
+      <span class="bar" style="background:${src?src.color:"#888"}"></span>
+      <span class="time">${fmtTime(r.ts)}</span>
+      <span class="srcname" style="color:${src?src.color:"#fff"}">${esc(src?src.name:"")}</span>
+      <span class="lvl lv-${r.level}">${r.level}</span>
+      <span class="msg">${esc(r.message.split("\n")[0])}</span>
+    </button>`;
+  }
+  spacer.innerHTML=html;
+  spacer.querySelectorAll(".logrow").forEach(el=>
+    el.addEventListener("click",()=>selectRecord(filtered[+el.dataset.i])));
+}
+let scrollRaf=false;
+$("listWrap").addEventListener("scroll",()=>{
+  if(scrollRaf) return; scrollRaf=true;
+  requestAnimationFrame(()=>{scrollRaf=false;renderRows();});
+});
+function jumpToRecord(r){
+  const i=filtered.indexOf(r); if(i<0) return;
+  $("listWrap").scrollTop=Math.max(0,i*ROW_H-ROW_H*2);
+  selectRecord(r);
+}
+
+/* ---------- detail / correlation ---------- */
+function selectRecord(r){
+  selected=r;
+  const has=!!r;
+  $("ctx30").disabled=!has||r.ts==null;
+  $("ctx5m").disabled=!has||r.ts==null;
+  $("sameIdBtn").disabled=!has||!Object.keys(r.ids).length;
+  if(!r){$("detail").textContent=t("noSelection");$("idChips").innerHTML="";renderRows();return;}
+  const src=srcById(r.sourceId);
+  $("detail").textContent=
+    `${fmtDateTime(r.ts)}  [${src?src.name:""}]  ${r.level}\n`+
+    (Object.keys(r.ids).length?Object.entries(r.ids).map(([k,v])=>`${k}=${v}`).join("  ")+"\n":"")+
+    `\n${r.raw}`;
+  $("idChips").innerHTML=Object.entries(r.ids).map(([k,v])=>
+    `<button type="button" class="chip" data-id="${esc(v)}">${esc(k)}: ${esc(v)}</button>`).join("");
+  $("idChips").querySelectorAll(".chip").forEach(ch=>
+    ch.addEventListener("click",()=>{$("idFilter").value=ch.dataset.id;
+      $("contextBadge").textContent=t("idGroup")+": "+ch.dataset.id;applyFilters();}));
+  renderRows();
+}
+function contextWindow(sec){
+  if(!selected||selected.ts==null) return;
+  $("fromTime").value=toLocalInput(selected.ts-sec*1000);
+  $("toTime").value=toLocalInput(selected.ts+sec*1000);
+  $("contextBadge").textContent=`${t("context")}: ${fmtDateTime(selected.ts)} ±${sec<60?sec+"s":(sec/60)+"min"}`;
+  applyFilters();
+}
+$("ctx30").addEventListener("click",()=>contextWindow(30));
+$("ctx5m").addEventListener("click",()=>contextWindow(300));
+$("sameIdBtn").addEventListener("click",()=>{
+  if(!selected) return;
+  const vals=Object.values(selected.ids);
+  if(!vals.length) return;
+  $("idFilter").value=vals[0];
+  $("contextBadge").textContent=t("idGroup")+": "+vals[0];
+  applyFilters();
+});
+
+/* ---------- timeline ---------- */
+let tlRange=null; // {mn,mx} of currently drawn data
+function drawTimeline(){
+  const cv=$("timeline"),dpr=window.devicePixelRatio||1;
+  const w=cv.clientWidth,h=cv.clientHeight;
+  if(!w) return;
+  cv.width=w*dpr;cv.height=h*dpr;
+  const ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,w,h);
+  const timed=filtered.filter(r=>r.ts!=null);
+  if(!timed.length){tlRange=null;return;}
+  let mn=timed[0].ts,mx=timed[timed.length-1].ts;
+  if(mx===mn) mx=mn+1000;
+  tlRange={mn,mx};
+  const BUCKETS=Math.max(30,Math.min(160,Math.floor(w/6)));
+  const span=(mx-mn)/BUCKETS;
+  const counts=new Map(); // bucket -> Map(sourceId->n)
+  let maxStack=1;
+  const errors=[];
+  for(const r of timed){
+    const b=Math.min(BUCKETS-1,Math.floor((r.ts-mn)/span));
+    if(!counts.has(b)) counts.set(b,new Map());
+    const m=counts.get(b);m.set(r.sourceId,(m.get(r.sourceId)||0)+1);
+    let tot=0;for(const v of m.values())tot+=v;
+    if(tot>maxStack)maxStack=tot;
+    if(r.level==="ERROR"||r.level==="FATAL") errors.push(r);
+  }
+  const bw=w/BUCKETS,base=h-18,avail=h-34;
+  for(const [b,m] of counts){
+    let y=base;
+    for(const [sid,n] of m){
+      const src=srcById(sid);const bh=Math.max(2,n/maxStack*avail);
+      ctx.fillStyle=src?src.color:"#888";
+      ctx.fillRect(b*bw+0.5,y-bh,Math.max(1,bw-1),bh);
+      y-=bh;
+    }
+  }
+  ctx.fillStyle="#ff7b72";
+  for(const r of errors){
+    const x=(r.ts-mn)/(mx-mn)*w;
+    ctx.beginPath();ctx.arc(x,10,3.5,0,Math.PI*2);ctx.fill();
+  }
+  ctx.fillStyle="#b6c2d0";ctx.font="11px system-ui";
+  ctx.fillText(fmtTime(mn),2,h-4);
+  const endLabel=fmtTime(mx);
+  ctx.fillText(endLabel,w-ctx.measureText(endLabel).width-2,h-4);
+}
+let dragStart=null;
+$("timeline").addEventListener("pointerdown",e=>{dragStart=e.offsetX;});
+$("timeline").addEventListener("pointerup",e=>{
+  if(dragStart==null||!tlRange) return;
+  const w=$("timeline").clientWidth;
+  const x1=Math.min(dragStart,e.offsetX),x2=Math.max(dragStart,e.offsetX);
+  dragStart=null;
+  if(x2-x1<8) return;
+  const t1=tlRange.mn+(x1/w)*(tlRange.mx-tlRange.mn);
+  const t2=tlRange.mn+(x2/w)*(tlRange.mx-tlRange.mn);
+  $("fromTime").value=toLocalInput(t1);
+  $("toTime").value=toLocalInput(t2);
+  $("contextBadge").textContent=`${t("context")}: ${fmtTime(t1)} 〜 ${fmtTime(t2)}`;
+  applyFilters();
+});
+$("timeline").addEventListener("dblclick",()=>{
+  $("fromTime").value="";$("toTime").value="";$("contextBadge").textContent="";applyFilters();
+});
+window.addEventListener("resize",()=>{drawTimeline();renderRows();});
+
+/* ---------- anomaly detection ---------- */
+function renderAnomalies(){
+  const recs=allRecords().filter(r=>r.ts!=null);
+  const out=[];
+  // ERROR spike per minute
+  const perMin=new Map();
+  for(const r of recs){
+    if(r.level!=="ERROR"&&r.level!=="FATAL") continue;
+    const k=Math.floor(r.ts/60000);
+    perMin.set(k,(perMin.get(k)||0)+1);
+  }
+  // median over every minute in range (zero-error minutes included)
+  let median=0;
+  if(recs.length){
+    const firstMin=Math.floor(recs[0].ts/60000),lastMin=Math.floor(recs[recs.length-1].ts/60000);
+    const span=Math.min(lastMin-firstMin+1,10080);
+    const counts=[];
+    for(let i=0;i<span;i++) counts.push(perMin.get(firstMin+i)||0);
+    counts.sort((a,b)=>a-b);
+    median=counts[Math.floor(counts.length/2)];
+  }
+  for(const [k,n] of [...perMin.entries()].sort((a,b)=>a[0]-b[0])){
+    if(n>=5&&n>=Math.max(5,median*3))
+      out.push({title:t("spike"),desc:t("spikeDesc")(n,fmtDateTime(k*60000)),
+        from:k*60000,to:k*60000+59999});
+  }
+  // repeated identical error (normalized digits)
+  const norm=m=>m.split("\n")[0].replace(/\d+/g,"#").slice(0,120);
+  const runs=new Map(); // per-source consecutive identical errors
+  for(const r of recs){
+    if(r.level!=="ERROR"&&r.level!=="FATAL") continue;
+    const key=norm(r.message);
+    const run=runs.get(r.sourceId);
+    if(run&&run.key===key){run.n++;run.last=r;}
+    else{ if(run&&run.n>=3) out.push(repeatItem(run));
+      runs.set(r.sourceId,{key,n:1,first:r,last:r}); }
+  }
+  for(const run of runs.values()) if(run.n>=3) out.push(repeatItem(run));
+  function repeatItem(run){
+    return {title:t("repeat"),desc:t("repeatDesc")(run.n,run.first.message.split("\n")[0].slice(0,100)),
+      from:run.first.ts,to:run.last.ts};
+  }
+  const box=$("anomalyList");
+  if(!out.length){box.innerHTML=`<p class="hint">${esc(t("noAnomaly"))}</p>`;return;}
+  box.innerHTML=out.map((a,i)=>`<div class="anomaly"><b>${esc(a.title)}</b><br>${esc(a.desc)}<br>
+    <button type="button" data-i="${i}">${t("jump")}</button></div>`).join("");
+  box.querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{
+    const a=out[+btn.dataset.i];
+    $("fromTime").value=toLocalInput(a.from-5000);
+    $("toTime").value=toLocalInput(a.to+5000);
+    $("contextBadge").textContent=`${t("context")}: ${a.title}`;
+    applyFilters();
+  }));
+}
+
+/* ---------- export ---------- */
+function download(name,content,type){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type}));
+  a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+const csvCell=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+$("expCsv").addEventListener("click",()=>{
+  const rows=[["timestamp","source","level","ids","message"].join(",")];
+  for(const r of filtered){
+    const src=srcById(r.sourceId);
+    rows.push([r.ts!=null?new Date(r.ts).toISOString():"",src?src.name:"",r.level,
+      Object.entries(r.ids).map(([k,v])=>`${k}=${v}`).join(" "),r.message].map(csvCell).join(","));
+  }
+  download("log-detective.csv",rows.join("\n"),"text/csv");
+});
+$("expJson").addEventListener("click",()=>{
+  const data=filtered.map(r=>{const src=srcById(r.sourceId);return{
+    timestamp:r.ts!=null?new Date(r.ts).toISOString():null,source:src?src.name:null,
+    level:r.level,ids:r.ids,message:r.message,raw:r.raw};});
+  download("log-detective.json",JSON.stringify(data,null,2),"application/json");
+});
+$("expTxt").addEventListener("click",()=>{
+  const lines=filtered.map(r=>{const src=srcById(r.sourceId);
+    return `${fmtDateTime(r.ts)} [${src?src.name:""}] ${r.level} ${r.message}`;});
+  download("log-detective.txt",lines.join("\n"),"text/plain");
+});
+
+/* ---------- loading ---------- */
+async function loadFiles(files){
+  for(const f of files){
+    const text=await f.text();
+    addSource(f.name.replace(/\.[^.]+$/,""),f.name,text);
+  }
+  refreshAll();
+}
+$("pickBtn").addEventListener("click",()=>$("fileInput").click());
+$("fileInput").addEventListener("change",e=>{loadFiles([...e.target.files]);e.target.value="";});
+const drop=$("drop");
+["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",e=>loadFiles([...e.dataTransfer.files]));
+$("sampleBtn").addEventListener("click",loadSample);
+$("clearBtn").addEventListener("click",()=>{sources=[];selectRecord(null);refreshAll();});
+$("pasteBtn").addEventListener("click",()=>{
+  const text=$("pasteText").value; if(!text.trim()) return;
+  addSource($("pasteName").value.trim()||"pasted-log","pasted.log",text);
+  $("pasteText").value=""; refreshAll();
+});
+
+/* ---------- filters wiring ---------- */
+function renderLevelFilters(){
+  $("levelFilters").innerHTML=LEVELS.map(l=>
+    `<label class="lv-${l}"><input type="checkbox" data-lv="${l}"${levelOn[l]?" checked":""}>${l}</label>`).join("");
+  $("levelFilters").querySelectorAll("input").forEach(cb=>
+    cb.addEventListener("change",()=>{levelOn[cb.dataset.lv]=cb.checked;applyFilters();}));
+}
+["query","fromTime","toTime","idFilter"].forEach(id=>
+  $(id).addEventListener("input",applyFilters));
+$("regexMode").addEventListener("change",applyFilters);
+$("resetFilterBtn").addEventListener("click",()=>{
+  $("query").value="";$("fromTime").value="";$("toTime").value="";$("idFilter").value="";
+  $("regexMode").checked=false;$("contextBadge").textContent="";
+  LEVELS.forEach(l=>levelOn[l]=true);renderLevelFilters();applyFilters();
+});
+
+/* ---------- manual mapping rules ---------- */
+function currentRule(){
+  return {name:$("ruleName").value.trim()||"rule",ts:$("reTs").value.trim(),
+    lv:$("reLv").value.trim(),id:$("reId").value.trim(),msg:$("reMsg").value.trim()};
+}
+function loadRules(){try{return JSON.parse(localStorage.getItem("logdetective-rules")||"[]");}catch(e){return[];}}
+function renderRules(){
+  const rules=loadRules(),box=$("savedRules");
+  if(!rules.length){box.innerHTML=`<p class="hint">${esc(t("noRules"))}</p>`;return;}
+  box.innerHTML=rules.map((r,i)=>`<div class="row" style="margin-bottom:6px">
+    <span class="grow"><code>${esc(r.name)}</code></span>
+    <button type="button" data-use="${i}">${t("useRule")}</button>
+    <button type="button" data-del="${i}">${t("deleteRule")}</button></div>`).join("");
+  box.querySelectorAll("[data-use]").forEach(b=>b.addEventListener("click",()=>{
+    const r=rules[+b.dataset.use];
+    $("ruleName").value=r.name;$("reTs").value=r.ts||"";$("reLv").value=r.lv||"";
+    $("reId").value=r.id||"";$("reMsg").value=r.msg||"";
+  }));
+  box.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>{
+    const rules2=loadRules();rules2.splice(+b.dataset.del,1);
+    localStorage.setItem("logdetective-rules",JSON.stringify(rules2));renderRules();
+  }));
+}
+$("applyRuleBtn").addEventListener("click",()=>{
+  const rule=currentRule();
+  try{compileRule(rule);}catch(e){$("ruleMsg").textContent=t("ruleError")+e.message;return;}
+  const target=$("ruleTarget").value;
+  for(const src of sources){
+    if(target&&src.id!==+target) continue;
+    src.rule=rule;parseSource(src);
+  }
+  $("ruleMsg").textContent=t("ruleApplied");
+  refreshAll();
+});
+$("saveRuleBtn").addEventListener("click",()=>{
+  const rule=currentRule();
+  try{compileRule(rule);}catch(e){$("ruleMsg").textContent=t("ruleError")+e.message;return;}
+  const rules=loadRules().filter(r=>r.name!==rule.name);
+  rules.push(rule);
+  localStorage.setItem("logdetective-rules",JSON.stringify(rules));
+  $("ruleMsg").textContent=t("ruleSaved");
+  renderRules();
+});
+
+/* ---------- i18n / init ---------- */
+function applyLang(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll("[data-i18n]").forEach(el=>{
+    const v=t(el.dataset.i18n); if(typeof v==="string") el.textContent=v;
+  });
+  $("query").placeholder=t("queryPlaceholder");
+  $("langJa").setAttribute("aria-pressed",lang==="ja");
+  $("langEn").setAttribute("aria-pressed",lang==="en");
+  localStorage.setItem("logdetective-lang",lang);
+  renderLevelFilters();renderRules();refreshAll(false);
+  if(selected) selectRecord(selected);
+}
+$("langJa").addEventListener("click",()=>{lang="ja";applyLang();});
+$("langEn").addEventListener("click",()=>{lang="en";applyLang();});
+function refreshAll(rerenderSources=true){
+  if(rerenderSources) renderSources();
+  applyFilters();
+}
+applyLang();
+</script>
+</body>
+</html>
