@@ -181,8 +181,11 @@ footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
       </div>
       <div class="row" style="margin-top:8px">
         <button id="resetFilterBtn" type="button" data-i18n="resetFilter"></button>
+        <button id="shareBtn" type="button" data-i18n="shareSettings"></button>
         <span id="contextBadge" class="hint" role="status"></span>
       </div>
+      <p class="hint" data-i18n="shareHint"></p>
+      <p id="shareMsg" class="hint" role="status" aria-live="polite"></p>
       <div id="stats" style="margin-top:10px" aria-live="polite"></div>
       <p id="ghStarWrap" style="display:none;margin:0"><a class="ghstar" href="https://github.com/kurimob-cmd/LogDetective" target="_blank" rel="noopener" data-i18n="ghStar"></a></p>
     </section>
@@ -254,6 +257,10 @@ noSelection:"ログをクリックすると詳細と関連付け操作がここ�
 anomaly:"異常検出（ルールベース）",noAnomaly:"異常は検出されていません。",
 export:"エクスポート",exportHint:"現在の絞り込み結果をダウンロードします。",
 footer:"Log Detective — データ処理はすべてブラウザ内。秘密情報をURLに入れることはありません。",
+shareSettings:"解析設定の共有リンクをコピー",
+shareHint:"マッピングルール・各ソースのタイムゾーン/時刻補正・絞り込み条件だけをリンクに含めます。ログ本文とファイル名は含みません。検索語とID絞り込みは含まれるので、秘密の文字列を入れている場合は共有前に消してください。開いた人は同じログを読み込むと、設定が読み込み順に適用されます。",
+shareCopied:"共有リンクをコピーしました（設定はURLの # 以降にあり、サーバーには送られません）",
+shareApplied:"共有リンクの設定を適用しました。同じログを読み込むと、ソース設定が読み込み順に適用されます。",
 ghStar:"★ GitHub — 役に立ったらスターを。開発の励みになります",
 visible:"表示",tz:"タイムゾーン",correctionSec:"時刻補正（秒）",correctionMs:"時刻補正（ミリ秒）",
 remove:"削除",records:"件",noTime:"時刻なし",period:"期間",
@@ -285,6 +292,10 @@ noSelection:"Click a log to see details and correlation actions here.",
 anomaly:"Anomaly detection (rule-based)",noAnomaly:"No anomalies detected.",
 export:"Export",exportHint:"Downloads the current filtered result.",
 footer:"Log Detective — all processing happens in your browser. Secrets never go into the URL.",
+shareSettings:"Copy share link (settings only)",
+shareHint:"The link carries only the mapping rule, per-source timezone/time correction, and filter settings — never log text or file names. The search query and ID filter are included, so clear them first if they contain secrets. Whoever opens it loads the same logs and the source settings apply in load order.",
+shareCopied:"Share link copied (settings sit after # in the URL and are never sent to a server)",
+shareApplied:"Settings from the share link applied. Load the same logs and source settings will apply in load order.",
 ghStar:"★ GitHub — if this helps, a star keeps it going",
 visible:"Show",tz:"Timezone",correctionSec:"Time correction (sec)",correctionMs:"Time correction (ms)",
 remove:"Remove",records:"records",noTime:"no timestamp",period:"Period",
@@ -491,10 +502,19 @@ function recordFromObject(obj,src,compiled,rawLine){
   message=message!=null?String(message):raw;
   return {ts,level,message,raw,ids:extractIds(raw,obj),sourceId:src.id};
 }
+let pendingSourceSettings=null; // from a share link, applied by load order
 function addSource(name,fileName,rawText){
   const src={id:nextId++,name,fileName:fileName||name,rawText,
     color:COLORS[sources.length%COLORS.length],visible:true,
     tzOffsetMin:-new Date().getTimezoneOffset(),corrMs:0,records:[],rule:null};
+  const pend=pendingSourceSettings&&pendingSourceSettings[sources.length];
+  if(pend){
+    if(Number.isFinite(pend.tz))src.tzOffsetMin=pend.tz;
+    if(Number.isFinite(pend.corr))src.corrMs=pend.corr;
+    if(typeof pend.visible==="boolean")src.visible=pend.visible;
+    if(/^#[0-9a-fA-F]{6}$/.test(pend.color||""))src.color=pend.color;
+    if(pend.rule)src.rule=pend.rule;
+  }
   parseSource(src);
   sources.push(src);
   return src;
@@ -974,6 +994,86 @@ $("saveRuleBtn").addEventListener("click",()=>{
   renderRules();
 });
 
+/* ---------- share link (settings only, in the # fragment) ---------- */
+function collectSettings(){
+  return {v:1,lang,
+    rule:currentRule(),
+    sources:sources.map(src=>({tz:src.tzOffsetMin,corr:src.corrMs,visible:src.visible,
+      color:src.color,rule:src.rule||null})),
+    filters:{query:$("query").value,regex:$("regexMode").checked,
+      from:$("fromTime").value,to:$("toTime").value,id:$("idFilter").value,
+      levels:LEVELS.filter(l=>!levelOn[l])}};
+}
+function encodeSettings(obj){
+  const bytes=new TextEncoder().encode(JSON.stringify(obj));
+  let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function decodeSettings(str){
+  const bin=atob(str.replace(/-/g,"+").replace(/_/g,"/"));
+  const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const cleanRule=r=>{
+  if(!r||typeof r!=="object")return null;
+  const cut=v=>String(v||"").slice(0,500);
+  const rule={name:cut(r.name)||"rule",ts:cut(r.ts),lv:cut(r.lv),id:cut(r.id),msg:cut(r.msg)};
+  try{compileRule(rule);}catch(e){return null;}
+  return rule;
+};
+function applySettings(obj){
+  if(!obj||obj.v!==1)return false;
+  if(obj.lang==="ja"||obj.lang==="en")lang=obj.lang;
+  const rule=cleanRule(obj.rule);
+  if(rule){$("ruleName").value=rule.name;$("reTs").value=rule.ts;$("reLv").value=rule.lv;
+    $("reId").value=rule.id;$("reMsg").value=rule.msg;}
+  const f=obj.filters||{};
+  $("query").value=String(f.query||"").slice(0,500);
+  $("regexMode").checked=!!f.regex;
+  $("fromTime").value=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(f.from||"")?f.from:"";
+  $("toTime").value=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(f.to||"")?f.to:"";
+  $("idFilter").value=String(f.id||"").slice(0,200);
+  const off=Array.isArray(f.levels)?f.levels:[];
+  LEVELS.forEach(l=>levelOn[l]=!off.includes(l));
+  pendingSourceSettings=Array.isArray(obj.sources)?obj.sources.slice(0,50).map(x=>({
+    tz:Number.isFinite(+x.tz)?Math.max(-720,Math.min(840,+x.tz)):undefined,
+    corr:Number.isFinite(+x.corr)?Math.max(-86400000,Math.min(86400000,+x.corr)):undefined,
+    visible:typeof x.visible==="boolean"?x.visible:undefined,
+    color:/^#[0-9a-fA-F]{6}$/.test(x.color||"")?x.color:undefined,
+    rule:cleanRule(x.rule)})):null;
+  // apply to already-loaded sources too, in order
+  sources.forEach((src,i)=>{
+    const pend=pendingSourceSettings&&pendingSourceSettings[i];
+    if(!pend)return;
+    if(pend.tz!==undefined)src.tzOffsetMin=pend.tz;
+    if(pend.corr!==undefined)src.corrMs=pend.corr;
+    if(pend.visible!==undefined)src.visible=pend.visible;
+    if(pend.color)src.color=pend.color;
+    if(pend.rule)src.rule=pend.rule;
+    parseSource(src);
+  });
+  return true;
+}
+$("shareBtn").addEventListener("click",async()=>{
+  const url=location.href.split("#")[0]+"#s="+encodeSettings(collectSettings());
+  history.replaceState(null,"",url);
+  try{await navigator.clipboard.writeText(url);}
+  catch(e){
+    const ta=document.createElement("textarea");ta.value=url;document.body.appendChild(ta);
+    ta.select();try{document.execCommand("copy");}catch(_){/* URL is in the address bar */}
+    ta.remove();
+  }
+  $("shareMsg").textContent=t("shareCopied");
+});
+function applyShareFromHash(){
+  const m=location.hash.match(/^#s=([A-Za-z0-9_-]+)$/);
+  if(!m)return false;
+  try{return applySettings(decodeSettings(m[1]));}catch(e){return false;}
+}
+window.addEventListener("hashchange",()=>{
+  if(applyShareFromHash()){applyLang();$("shareMsg").textContent=t("shareApplied");}
+});
+
 /* ---------- i18n / init ---------- */
 function applyLang(){
   document.documentElement.lang=lang;
@@ -993,7 +1093,9 @@ function refreshAll(rerenderSources=true){
   if(rerenderSources) renderSources();
   applyFilters();
 }
+const shareAppliedOnLoad=applyShareFromHash();
 applyLang();
+if(shareAppliedOnLoad)$("shareMsg").textContent=t("shareApplied");
 </script>
 </body>
 </html>
