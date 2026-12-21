@@ -3,6 +3,8 @@
 Merge logs from multiple systems onto a single timeline and trace the incident.
 Browser-only, no sign-up, free. Your data never leaves your device.
 
+**Clock-skew correction is the headline feature.** If the DB clock is 45 seconds off, a merged timeline makes an innocent system look like it failed first. Align each source's timezone and second/millisecond offset, then read one timeline.
+
 **▶ Try it: https://kurimob-cmd.github.io/LogDetective/**
 
 [日本語README](README.md)
