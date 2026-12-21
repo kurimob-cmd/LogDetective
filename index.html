@@ -3,8 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log Detective — 複数ログ突き合わせ解析</title>
-<meta name="description" content="複数のログを時刻補正して統合タイムラインで突き合わせ、障害原因を追うブラウザ完結型ログ解析ツール。登録不要・無料・データは端末の中だけ。">
+<title>Log Detective｜複数ログ統合・時計ずれ補正できるログ解析ツール</title>
+<link rel="canonical" href="https://kurimob-cmd.github.io/LogDetective/">
+<meta name="robots" content="index,follow">
+<meta property="og:url" content="https://kurimob-cmd.github.io/LogDetective/">
+<meta name="twitter:card" content="summary">
+<meta name="description" content="複数のログをサーバー間の時計ずれ補正をして1本の時間軸に統合し、障害原因を追うログ解析ツール。登録不要・無料・データは端末の中だけ。Merge logs from multiple servers onto one timeline with clock-skew correction, in your browser.">
 <meta property="og:title" content="Log Detective — 複数ログ突き合わせ解析">
 <meta property="og:description" content="Web・App・DBのログを1本の時間軸に統合。IDで関連付け、前後抽出、異常検出までブラウザだけで。">
 <meta property="og:type" content="website">
@@ -90,13 +94,20 @@ footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
 .ghstar{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;margin-top:12px;border:1px solid var(--accent);border-radius:999px;color:var(--accent);font-weight:700;font-size:14px;text-decoration:none;background:#0a0e14}.ghstar:hover{background:var(--panel2)} footer .ghstar{margin-top:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.seo-guide{background:var(--panel);border:1px solid var(--line,var(--border));border-radius:16px;padding:20px;margin:16px auto;max-width:860px;text-align:left;line-height:1.75;font-size:15px}
+.seo-guide h2{font-size:20px;margin:0 0 12px}.seo-guide h3{font-size:16px;margin:18px 0 6px}.seo-guide h4{font-size:15px;margin:14px 0 4px}
+.seo-guide p{margin:6px 0;color:var(--ink,var(--text))}.seo-guide a{color:var(--cyan,var(--accent));display:inline-flex;align-items:center;min-height:44px}
+.seo-guide ol,.seo-guide ul{margin:6px 0;padding-left:1.4em}
+@media (max-width:700px){.seo-guide{padding:16px;margin:12px 8px}}
 </style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Log Detective", "url": "https://kurimob-cmd.github.io/LogDetective/", "description": "Merge logs from multiple servers onto one timeline with per-source clock-skew correction, entirely in your browser.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Web browser", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "JPY"}, "inLanguage": ["ja", "en"]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "ログデータは外部に送信されますか？", "acceptedAnswer": {"@type": "Answer", "text": "されません。解析はすべてブラウザの中で行われ、ログは端末の外に出ません。設定共有リンクにもログ本文は含まれません。"}}, {"@type": "Question", "name": "どんな形式のログに対応していますか？", "acceptedAnswer": {"@type": "Answer", "text": ".log、.txt、JSON、JSONL、NDJSON、CSVに対応し、ISO 8601やepoch、Apache形式などの時刻を自動抽出します。独自形式は正規表現の手動マッピングで読み込めます。"}}, {"@type": "Question", "name": "時計ずれはどう補正しますか？", "acceptedAnswer": {"@type": "Answer", "text": "ソースごとにタイムゾーンと秒・ミリ秒単位の補正値を設定します。補正後の時刻で全ソースを1本の時間軸に統合します。"}}, {"@type": "Question", "name": "Is my log data sent anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. All analysis happens in your browser and logs never leave your device. Shared settings links do not contain log contents either."}}, {"@type": "Question", "name": "Which log formats are supported?", "acceptedAnswer": {"@type": "Answer", "text": ".log, .txt, JSON, JSONL, NDJSON and CSV, with automatic extraction of ISO 8601, epoch and Apache-style timestamps. Custom formats can be mapped with regular expressions."}}, {"@type": "Question", "name": "How does clock-skew correction work?", "acceptedAnswer": {"@type": "Answer", "text": "Set a timezone and a seconds/milliseconds offset per source. All sources are then merged onto one timeline using the corrected times."}}]}]}</script>
 </head>
 <body>
 <header>
   <div>
     <h1>🕵️ Log Detective</h1>
-    <p class="tag" data-i18n="tag"></p>
+    <p class="tag" data-i18n="tag">複数ログを1本の時間軸に統合して、障害の原因を追う。ブラウザだけ・登録不要・無料。</p>
   </div>
   <div class="lang" role="group" aria-label="Language">
     <button id="langJa" type="button">日本語</button>
@@ -231,6 +242,13 @@ footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
     </section>
   </div>
 </main>
+
+<section class="seo-guide" aria-labelledby="seoGuideH">
+ <h2 id="seoGuideH">使い方とFAQ / Guide &amp; FAQ</h2>
+ <div lang="ja"><h3>Log Detectiveとは</h3><p>Log Detectiveは、Web・アプリケーション・データベースなど複数のシステムから出たログを1本の時間軸に統合して障害の原因を追う、ブラウザ完結型のログ解析ツールです。最大の差はサーバー間の時計ずれ補正です。たとえばDBサーバーの時計が45秒進んでいると、そのまま統合した時間軸では無実のシステムが先に壊れたように見えます。ソースごとにタイムゾーンと秒・ミリ秒の補正を合わせてから統合するので、「本当はどちらが先だったのか」を正しく読めます。</p><h3>使い方</h3><ol><li>ログファイル（.log / .txt / JSON / JSONL / NDJSON / CSV）を複数まとめてドロップします。まずは同梱サンプル障害シナリオで試せます。</li><li>ソースごとにタイムゾーンと時刻補正を設定します。時刻・レベル・Request IDなどは自動抽出され、独自形式は正規表現でマッピングできます。</li><li>統合タイムラインのERRORの赤い点を手がかりに、ログをクリックして前後±30秒・±5分や同じIDのログを横断して追います。</li><li>キーワード・正規表現・レベル・時間範囲で絞り込み、結果をCSV / JSON / TXTで書き出します。</li></ol><p>登録不要・無料で、ログデータは端末の外に出ません。解析設定（マッピング・時刻補正・絞り込み）はデータを含めずに共有リンクで渡せます。時刻が取れない行は末尾に表示され、数十MB級のログを想定しています。</p><h3>よくある質問（FAQ）</h3><h4>ログデータは外部に送信されますか？</h4><p>されません。解析はすべてブラウザの中で行われ、ログは端末の外に出ません。設定共有リンクにもログ本文は含まれません。</p><h4>どんな形式のログに対応していますか？</h4><p>.log、.txt、JSON、JSONL、NDJSON、CSVに対応し、ISO 8601やepoch、Apache形式などの時刻を自動抽出します。独自形式は正規表現の手動マッピングで読み込めます。</p><h4>時計ずれはどう補正しますか？</h4><p>ソースごとにタイムゾーンと秒・ミリ秒単位の補正値を設定します。補正後の時刻で全ソースを1本の時間軸に統合します。</p></div>
+ <div lang="en"><h3>What is Log Detective?</h3><p>Log Detective merges logs from web, application and database systems onto one timeline to trace an incident, entirely in your browser. Its defining feature is clock-skew correction: if the database clock runs 45 seconds fast, a naively merged timeline makes an innocent system look like it failed first. Correct each source first, then see what really happened first.</p><h3>How to use it</h3><ol><li>Drop several log files (.log / .txt / JSON / JSONL / NDJSON / CSV) at once, or start with the built-in sample incident.</li><li>Set the timezone and time correction per source. Timestamps, levels and request IDs are extracted automatically; custom formats can be mapped with regular expressions.</li><li>Follow the red ERROR markers on the merged timeline, click a log line, and jump to ±30 seconds, ±5 minutes, or every line with the same ID across sources.</li><li>Filter by keyword, regex, level or time range, and export the result as CSV, JSON or TXT.</li></ol><p>Free, no sign-up, and log data never leaves your device. Settings can be shared by link without the data. Logs of tens of megabytes are the intended scale.</p><h3>FAQ</h3><h4>Is my log data sent anywhere?</h4><p>No. All analysis happens in your browser and logs never leave your device. Shared settings links do not contain log contents either.</p><h4>Which log formats are supported?</h4><p>.log, .txt, JSON, JSONL, NDJSON and CSV, with automatic extraction of ISO 8601, epoch and Apache-style timestamps. Custom formats can be mapped with regular expressions.</p><h4>How does clock-skew correction work?</h4><p>Set a timezone and a seconds/milliseconds offset per source. All sources are then merged onto one timeline using the corrected times.</p></div>
+</section>
+
 <footer><span data-i18n="footer"></span><br><a class="ghstar" href="https://github.com/kurimob-cmd/LogDetective" target="_blank" rel="noopener" data-i18n="ghStar"></a></footer>
 <script>
 "use strict";
@@ -1076,7 +1094,7 @@ window.addEventListener("hashchange",()=>{
 
 /* ---------- i18n / init ---------- */
 function applyLang(){
-  document.documentElement.lang=lang;
+  document.documentElement.lang=lang;document.title=lang==="ja"?"Log Detective｜複数ログ統合・時計ずれ補正できるログ解析ツール":"Log Detective — Merge Logs on One Timeline with Clock-Skew Correction";
   document.querySelectorAll("[data-i18n]").forEach(el=>{
     const v=t(el.dataset.i18n); if(typeof v==="string") el.textContent=v;
   });
