@@ -87,6 +87,7 @@ main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;padding:14p
 details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
 code{background:#0a0e14;padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
 footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
+.ghstar{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;margin-top:12px;border:1px solid var(--accent);border-radius:999px;color:var(--accent);font-weight:700;font-size:14px;text-decoration:none;background:#0a0e14}.ghstar:hover{background:var(--panel2)} footer .ghstar{margin-top:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
@@ -183,6 +184,7 @@ footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
         <span id="contextBadge" class="hint" role="status"></span>
       </div>
       <div id="stats" style="margin-top:10px" aria-live="polite"></div>
+      <p id="ghStarWrap" style="display:none;margin:0"><a class="ghstar" href="https://github.com/kurimob-cmd/LogDetective" target="_blank" rel="noopener" data-i18n="ghStar"></a></p>
     </section>
 
     <section class="panel" aria-labelledby="hTimeline">
@@ -226,7 +228,7 @@ footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
     </section>
   </div>
 </main>
-<footer data-i18n="footer"></footer>
+<footer><span data-i18n="footer"></span><br><a class="ghstar" href="https://github.com/kurimob-cmd/LogDetective" target="_blank" rel="noopener" data-i18n="ghStar"></a></footer>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -252,6 +254,7 @@ noSelection:"ログをクリックすると詳細と関連付け操作がここ�
 anomaly:"異常検出（ルールベース）",noAnomaly:"異常は検出されていません。",
 export:"エクスポート",exportHint:"現在の絞り込み結果をダウンロードします。",
 footer:"Log Detective — データ処理はすべてブラウザ内。秘密情報をURLに入れることはありません。",
+ghStar:"★ GitHub — 役に立ったらスターを。開発の励みになります",
 visible:"表示",tz:"タイムゾーン",correctionSec:"時刻補正（秒）",correctionMs:"時刻補正（ミリ秒）",
 remove:"削除",records:"件",noTime:"時刻なし",period:"期間",
 allSources:"全ソース",ruleApplied:"ルールを適用しました",ruleSaved:"ルールを保存しました",
@@ -282,6 +285,7 @@ noSelection:"Click a log to see details and correlation actions here.",
 anomaly:"Anomaly detection (rule-based)",noAnomaly:"No anomalies detected.",
 export:"Export",exportHint:"Downloads the current filtered result.",
 footer:"Log Detective — all processing happens in your browser. Secrets never go into the URL.",
+ghStar:"★ GitHub — if this helps, a star keeps it going",
 visible:"Show",tz:"Timezone",correctionSec:"Time correction (sec)",correctionMs:"Time correction (ms)",
 remove:"Remove",records:"records",noTime:"no timestamp",period:"Period",
 allSources:"All sources",ruleApplied:"Rule applied",ruleSaved:"Rule saved",
@@ -649,6 +653,7 @@ function applyFilters(){
   renderStats(); renderList(true); drawTimeline(); renderAnomalies();
 }
 function renderStats(){
+  $("ghStarWrap").style.display=sources.length?"block":"none";
   const total=sources.reduce((n,s)=>n+s.records.length,0);
   const errs=filtered.filter(r=>r.level==="ERROR"||r.level==="FATAL").length;
   $("stats").innerHTML=
