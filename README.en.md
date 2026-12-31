@@ -9,6 +9,8 @@ Browser-only, no sign-up, free. Your data never leaves your device.
 
 [日本語README](README.md)
 
+![Log Detective unified timeline (real screenshot)](announce.gif)
+
 ## Features
 
 - **Load many logs at once** — drag & drop `.log` / `.txt` / `.json` / `.jsonl` / `.ndjson` / `.csv`. Each file becomes a color-coded log source (rename, recolor, show/hide, remove)
@@ -40,3 +42,4 @@ Browser-only, no sign-up, free. Your data never leaves your device.
 - Lines without a parseable timestamp are shown at the end as "no timestamp"
 - Time-only lines are treated as today's date
 - Designed for logs up to tens of MB; hundreds of MB depend on browser memory
+- When a new version is available, an update notice appears at the bottom of the page. Tap "Update" to switch to the latest version.
