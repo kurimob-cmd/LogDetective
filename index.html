@@ -7,7 +7,7 @@
 <link rel="canonical" href="https://kurimob-cmd.github.io/LogDetective/">
 <meta name="robots" content="index,follow">
 <meta property="og:url" content="https://kurimob-cmd.github.io/LogDetective/">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="複数のログをサーバー間の時計ずれ補正をして1本の時間軸に統合し、障害原因を追うログ解析ツール。登録不要・無料・データは端末の中だけ。Merge logs from multiple servers onto one timeline with clock-skew correction, in your browser.">
 <meta property="og:title" content="Log Detective — 複数ログ突き合わせ解析">
 <meta property="og:description" content="Web・App・DBのログを1本の時間軸に統合。IDで関連付け、前後抽出、異常検出までブラウザだけで。">
@@ -102,6 +102,9 @@ footer{padding:16px;color:var(--muted);font-size:13px;text-align:center}
 @media (max-width:700px){.seo-guide{padding:16px;margin:12px 8px}}
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Log Detective", "url": "https://kurimob-cmd.github.io/LogDetective/", "description": "Merge logs from multiple servers onto one timeline with per-source clock-skew correction, entirely in your browser.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Web browser", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "JPY"}, "inLanguage": ["ja", "en"]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "ログデータは外部に送信されますか？", "acceptedAnswer": {"@type": "Answer", "text": "されません。解析はすべてブラウザの中で行われ、ログは端末の外に出ません。設定共有リンクにもログ本文は含まれません。"}}, {"@type": "Question", "name": "どんな形式のログに対応していますか？", "acceptedAnswer": {"@type": "Answer", "text": ".log、.txt、JSON、JSONL、NDJSON、CSVに対応し、ISO 8601やepoch、Apache形式などの時刻を自動抽出します。独自形式は正規表現の手動マッピングで読み込めます。"}}, {"@type": "Question", "name": "時計ずれはどう補正しますか？", "acceptedAnswer": {"@type": "Answer", "text": "ソースごとにタイムゾーンと秒・ミリ秒単位の補正値を設定します。補正後の時刻で全ソースを1本の時間軸に統合します。"}}, {"@type": "Question", "name": "Is my log data sent anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. All analysis happens in your browser and logs never leave your device. Shared settings links do not contain log contents either."}}, {"@type": "Question", "name": "Which log formats are supported?", "acceptedAnswer": {"@type": "Answer", "text": ".log, .txt, JSON, JSONL, NDJSON and CSV, with automatic extraction of ISO 8601, epoch and Apache-style timestamps. Custom formats can be mapped with regular expressions."}}, {"@type": "Question", "name": "How does clock-skew correction work?", "acceptedAnswer": {"@type": "Answer", "text": "Set a timezone and a seconds/milliseconds offset per source. All sources are then merged onto one timeline using the corrected times."}}]}]}</script>
+<meta property="og:image" content="https://kurimob-cmd.github.io/og/LogDetective.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 </head>
 <body>
 <header>
